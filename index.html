@@ -73,14 +73,12 @@ const P = {
   글꼴: '주아 (둥근)',
   글자크기: 0.22,
   두께: 0.05,
-  간격: 1.15,       // 하트를 따라 이웃 문장 사이 거리 (글자 높이의 배수) — 작을수록 촘촘
-  층수: 5,          // 앞뒤로 겹친 하트 수 (하트 벽의 두께)
-  층간격: 0.2,
-  층엇갈림: 0.0,
-  뒤층밝기: 0.3,    // 맨 뒤 층의 밝기 (1 이면 모든 층이 같음)
+  간격: 1.0,        // 하트를 따라 이웃 문장 사이 거리 (글자 높이의 배수) — 작을수록 촘촘
+  뒤쪽밝기: 0.45,   // 문장의 끝(하트 뒤쪽) 글자 밝기 — 앞쪽 첫 글자는 1
   기울임: 0,        // 모든 문장이 함께 기울어지는 각(도)
   흐름: 0.08,       // 문장이 하트를 따라 흐르는 속도 (느리게)
-  좌우각: 12,       // 하트가 좌우로 천천히 돌아보는 각(도) — 입체감만 보일 만큼
+  보는각: 38,       // 하트를 옆으로 돌려 놓은 기본 각(도) — 0 이면 정면(첫 글자만 보임)
+  좌우각: 10,       // 하트가 좌우로 천천히 돌아보는 각(도) — 입체감만 보일 만큼
   연속회전: false,  // 켜면 한 바퀴씩 계속 회전
   회전: 0.15,
   흔들기: 0.05,
@@ -254,7 +252,23 @@ function buildTextGeometry(text, fonts) {
 // ───────────────────────── 재질 ─────────────────────────
 const tint = new THREE.Color(P.색);
 const W = new THREE.Color(1, 1, 1);
-// 층별 밝기(instanceColor)가 스스로 빛나는 색(emissive)에도 곱해지게
+// 문장의 첫 글자(하트 앞)는 밝게, 마지막 글자(하트 뒤)는 어둡게 — 입체의 앞뒤가 읽히도록
+const depthFade = { value: 0.45 };
+const halfU = { value: 1 };
+function addDepthFade(m) {
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    sh.uniforms.uFade = depthFade; sh.uniforms.uHalf = halfU;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vFade; uniform float uFade, uHalf;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = mix(1.0, uFade, clamp(position.x / (2.0 * uHalf) + 0.5, 0.0, 1.0));');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vFade;')
+      .replace('#include <dithering_fragment>', 'gl_FragColor.rgb *= vFade;\n#include <dithering_fragment>');
+  };
+  return m;
+}
 function layerGlow(m) {
   m.onBeforeCompile = sh => {
     sh.fragmentShader = sh.fragmentShader.replace('vec3 totalEmissiveRadiance = emissive;',
@@ -310,54 +324,49 @@ async function rebuild() {
   if (my !== buildId) return;                       // 그사이 더 새로운 요청이 왔으면 버린다
   const text = (P.문장 || '').trim() || '♥';
   const { geo, width } = buildTextGeometry(text, fonts);
-  // 문장이 길어도 한 문장이 하트 폭의 절반을 넘지 않게
-  textScale = Math.min(1, 2.0 / (width * P.글자크기));
+  // 문장이 하트의 두께가 된다 — 너무 긴 문장은 두께가 3 을 넘지 않게 줄인다
+  textScale = Math.min(1, 3.0 / (width * P.글자크기));
+  halfU.value = width / 2;
   step = P.글자크기 * textScale * P.간격;
   perLayer = Math.max(8, Math.round(PERIM / step));
   step = PERIM / perLayer;
   if (words) { heart.remove(words); words.geometry.dispose(); words.material.dispose(); }
-  words = new THREE.InstancedMesh(geo, STYLES[P.재질].make(tint), perLayer * P.층수);
+  words = new THREE.InstancedMesh(geo, addDepthFade(STYLES[P.재질].make(tint)), perLayer);
   words.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   words.frustumCulled = false;
-  // 뒤쪽 층일수록 어둡게 → 맨 앞 층의 문장이 또렷하게 읽힌다
-  const col = new THREE.Color();
-  for (let k = 0; k < P.층수; k++) {
-    const f = P.층수 === 1 ? 1 : k / (P.층수 - 1);          // 0 = 맨 뒤, 1 = 맨 앞
-    col.setScalar(THREE.MathUtils.lerp(P.뒤층밝기, 1, f));
-    for (let j = 0; j < perLayer; j++) words.setColorAt(k * perLayer + j, col);
-  }
-  words.instanceColor.needsUpdate = true;
   heart.add(words);
   msg.classList.add('hidden');
 }
 function setStyle(name) {
   P.재질 = name;
-  if (words) { words.material.dispose(); words.material = STYLES[name].make(tint); }
+  if (words) { words.material.dispose(); words.material = addDepthFade(STYLES[name].make(tint)); }
   bloom.strength = P.글로우 = STYLES[name].bloom;
   document.querySelectorAll('#styles button').forEach(b => b.classList.toggle('on', b.textContent === name));
   gui.controllersRecursive().forEach(c => c.updateDisplay());
 }
 
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos3 = new THREE.Vector3();
-const pp = new THREE.Vector2(), zAxis = new THREE.Vector3(0, 0, 1);
+const pp = new THREE.Vector2(), xAxis = new THREE.Vector3(1, 0, 0);
+// 문장의 진행 방향(글자 x축)을 하트의 앞→뒤(−z)로, 글자 위쪽을 +y 로 눕힌다.
+// → 하트를 정면에서 보면 문장의 첫 글자, 뒤에서 보면 마지막 글자가 보이고, 문장 길이가 하트의 두께가 된다.
+//   모든 문장이 같은 방향(평행)이며, 옆에서 보면 하트 둘레를 따라 문장들이 줄지어 읽힌다.
+const BASE = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
+  new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0)));
+const tiltQ = new THREE.Quaternion();
 function layoutWords(t) {
   if (!words) return;
-  const K = P.층수, H = P.글자크기 * textScale;
-  // 모든 문장이 같은 방향 — 회전은 하나(기울임)뿐
-  q.setFromAxisAngle(zAxis, THREE.MathUtils.degToRad(P.기울임));
+  const H = P.글자크기 * textScale;
+  tiltQ.setFromAxisAngle(xAxis, THREE.MathUtils.degToRad(P.기울임));   // 글자 면 안에서 함께 기울임
+  q.multiplyQuaternions(tiltQ, BASE);
   sc.set(H, H, P.글자크기);
-  let idx = 0;
-  for (let k = 0; k < K; k++) {
-    const z = (k - (K - 1) / 2) * P.층간격;
-    const shift = k * P.층엇갈림 * step * 3;
-    for (let j = 0; j < perLayer; j++) {
-      heartAt(j * step + shift + P.흐름 * t, pp);
-      pos3.set(pp.x, pp.y, z);
-      m4.compose(pos3, q, sc);
-      words.setMatrixAt(idx++, m4);
-    }
+  depthFade.value = P.뒤쪽밝기;
+  for (let j = 0; j < perLayer; j++) {
+    heartAt(j * step + P.흐름 * t, pp);
+    pos3.set(pp.x, pp.y, 0);
+    m4.compose(pos3, q, sc);
+    words.setMatrixAt(j, m4);
   }
-  words.count = idx;
+  words.count = perLayer;
   words.instanceMatrix.needsUpdate = true;
 }
 
@@ -393,20 +402,18 @@ const gui = new GUI({ title: '문장 하트' });
 gui.add(P, '재질', Object.keys(STYLES)).name('재질').onChange(setStyle);
 gui.addColor(P, '색').name('글자 색').onChange(v => {
   tint.set(v);
-  if (words) { words.material.dispose(); words.material = STYLES[P.재질].make(tint); }
+  if (words) { words.material.dispose(); words.material = addDepthFade(STYLES[P.재질].make(tint)); }
 });
 gui.add(P, '글꼴', Object.keys(FONTS)).name('글꼴').onChange(rebuild);
 const fl = gui.addFolder('하트 모양');
 fl.add(P, '글자크기', 0.08, 0.5, 0.01).name('글자 크기').onChange(v => { fs.value = v; rebuildSoon(); });
 fl.add(P, '간격', 0.25, 2.5, 0.05).name('문장 사이 간격').onFinishChange(rebuild);
-fl.add(P, '층수', 1, 16, 1).name('층 수 (벽 두께)').onFinishChange(rebuild);
-fl.add(P, '층간격', 0.03, 0.4, 0.01).name('층 간격');
-fl.add(P, '층엇갈림', 0, 1, 0.01).name('층마다 엇갈림');
-fl.add(P, '뒤층밝기', 0.05, 1, 0.01).name('뒤쪽 층 밝기').onFinishChange(rebuild);
+fl.add(P, '뒤쪽밝기', 0.05, 1, 0.01).name('문장 끝(뒤쪽) 밝기');
 fl.add(P, '두께', 0.01, 0.2, 0.01).name('글자 두께').onFinishChange(rebuild);
 fl.add(P, '기울임', -60, 60, 1).name('문장 기울임 (°)');
 const fm = gui.addFolder('움직임');
 fm.add(P, '흐름', -2, 2, 0.01).name('하트 따라 흐름');
+fm.add(P, '보는각', -90, 90, 1).name('하트를 돌려 놓은 각 (°)');
 fm.add(P, '좌우각', 0, 60, 1).name('좌우로 돌아보는 각 (°)');
 fm.add(P, '연속회전').name('계속 한 바퀴씩 회전');
 fm.add(P, '회전', -1, 1, 0.01).name('연속 회전 속도');
@@ -486,7 +493,7 @@ function update(dt) {
   t += dt;
   // 기본: 정면을 중심으로 ±좌우각 만큼 아주 천천히 돌아본다 (약 25초 주기) — 글자를 읽을 수 있게
   if (P.연속회전) spin += dt * P.회전;
-  else spin = THREE.MathUtils.degToRad(P.좌우각) * Math.sin(t * 0.25);
+  else spin = -THREE.MathUtils.degToRad(P.보는각 + P.좌우각 * Math.sin(t * 0.25));
   heart.rotation.set(P.흔들기 * Math.sin(t * 0.2), spin, 0);
   heart.scale.setScalar(1 + P.박동 * beat(t * 72 / 60));
   layoutWords(t);

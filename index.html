@@ -68,12 +68,15 @@ const P = {
   간격: 1.15,       // 하트를 따라 이웃 문장 사이 거리 (글자 높이의 배수) — 작을수록 촘촘
   층수: 5,          // 앞뒤로 겹친 하트 수 (하트 벽의 두께)
   층간격: 0.2,
-  층엇갈림: 0.0,    // 층마다 하트 위 위치를 조금씩 밀어 나선처럼
+  층엇갈림: 0.0,
+  뒤층밝기: 0.3,    // 맨 뒤 층의 밝기 (1 이면 모든 층이 같음)
   기울임: 0,        // 모든 문장이 함께 기울어지는 각(도)
-  흐름: 0.35,
-  회전: 0.45,
-  흔들기: 0.35,
-  박동: 0.04,
+  흐름: 0.08,       // 문장이 하트를 따라 흐르는 속도 (느리게)
+  좌우각: 12,       // 하트가 좌우로 천천히 돌아보는 각(도) — 입체감만 보일 만큼
+  연속회전: false,  // 켜면 한 바퀴씩 계속 회전
+  회전: 0.15,
+  흔들기: 0.05,
+  박동: 0.012,
   성운: true,
   별빛: true,
   글로우: 0.4,
@@ -243,6 +246,18 @@ function buildTextGeometry(text, fonts) {
 // ───────────────────────── 재질 ─────────────────────────
 const tint = new THREE.Color(P.색);
 const W = new THREE.Color(1, 1, 1);
+// 층별 밝기(instanceColor)가 스스로 빛나는 색(emissive)에도 곱해지게
+function layerGlow(m) {
+  m.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('vec3 totalEmissiveRadiance = emissive;',
+      `#ifdef USE_COLOR
+ vec3 totalEmissiveRadiance = emissive * vColor.rgb;
+#else
+ vec3 totalEmissiveRadiance = emissive;
+#endif`);
+  };
+  return m;
+}
 const STYLES = {
   '리퀴드 글래스': { bloom: 0.4, make: c => new THREE.MeshPhysicalMaterial({
     color: c.clone().lerp(W, 0.55), metalness: 0, roughness: 0.03,
@@ -250,10 +265,10 @@ const STYLES = {
     attenuationColor: c.clone().lerp(W, 0.25), attenuationDistance: 1.6,
     iridescence: 0.4, iridescenceIOR: 1.3, iridescenceThicknessRange: [120, 520],
     clearcoat: 1, clearcoatRoughness: 0.02, specularIntensity: 1, envMapIntensity: 1.5 }) },
-  '분홍 빛 (원본)': { bloom: 0.55, make: c => new THREE.MeshStandardMaterial({
-    color: c.clone().multiplyScalar(0.6), emissive: c, emissiveIntensity: 0.4, roughness: 0.5, metalness: 0.1 }) },
-  '네온': { bloom: 1.2, make: c => new THREE.MeshStandardMaterial({
-    color: 0x000000, emissive: c, emissiveIntensity: 2.4, roughness: 0.4 }) },
+  '분홍 빛 (원본)': { bloom: 0.55, make: c => layerGlow(new THREE.MeshStandardMaterial({
+    color: c.clone().multiplyScalar(0.6), emissive: c, emissiveIntensity: 0.45, roughness: 0.5, metalness: 0.1 })) },
+  '네온': { bloom: 1.2, make: c => layerGlow(new THREE.MeshStandardMaterial({
+    color: 0x000000, emissive: c, emissiveIntensity: 2.4, roughness: 0.4 })) },
   '크롬 거울': { bloom: 0.3, make: c => new THREE.MeshPhysicalMaterial({
     color: c.clone().lerp(W, 0.75), metalness: 1, roughness: 0.04, clearcoat: 1, envMapIntensity: 1.6 }) },
   '홀로그램': { bloom: 0.5, make: c => new THREE.MeshPhysicalMaterial({
@@ -293,6 +308,14 @@ async function rebuild() {
   words = new THREE.InstancedMesh(geo, STYLES[P.재질].make(tint), perLayer * P.층수);
   words.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   words.frustumCulled = false;
+  // 뒤쪽 층일수록 어둡게 → 맨 앞 층의 문장이 또렷하게 읽힌다
+  const col = new THREE.Color();
+  for (let k = 0; k < P.층수; k++) {
+    const f = P.층수 === 1 ? 1 : k / (P.층수 - 1);          // 0 = 맨 뒤, 1 = 맨 앞
+    col.setScalar(THREE.MathUtils.lerp(P.뒤층밝기, 1, f));
+    for (let j = 0; j < perLayer; j++) words.setColorAt(k * perLayer + j, col);
+  }
+  words.instanceColor.needsUpdate = true;
   heart.add(words);
   msg.classList.add('hidden');
 }
@@ -368,12 +391,15 @@ fl.add(P, '간격', 0.25, 2.5, 0.05).name('문장 사이 간격').onFinishChange
 fl.add(P, '층수', 1, 16, 1).name('층 수 (벽 두께)').onFinishChange(rebuild);
 fl.add(P, '층간격', 0.03, 0.4, 0.01).name('층 간격');
 fl.add(P, '층엇갈림', 0, 1, 0.01).name('층마다 엇갈림');
+fl.add(P, '뒤층밝기', 0.05, 1, 0.01).name('뒤쪽 층 밝기').onFinishChange(rebuild);
 fl.add(P, '두께', 0.01, 0.2, 0.01).name('글자 두께').onFinishChange(rebuild);
 fl.add(P, '기울임', -60, 60, 1).name('문장 기울임 (°)');
 const fm = gui.addFolder('움직임');
 fm.add(P, '흐름', -2, 2, 0.01).name('하트 따라 흐름');
-fm.add(P, '회전', -1.5, 1.5, 0.01).name('3D 회전 속도');
-fm.add(P, '흔들기', 0, 0.8, 0.01).name('앞뒤 기울기 흔들림');
+fm.add(P, '좌우각', 0, 60, 1).name('좌우로 돌아보는 각 (°)');
+fm.add(P, '연속회전').name('계속 한 바퀴씩 회전');
+fm.add(P, '회전', -1, 1, 0.01).name('연속 회전 속도');
+fm.add(P, '흔들기', 0, 0.5, 0.01).name('앞뒤 기울기 흔들림');
 fm.add(P, '박동', 0, 0.15, 0.005).name('심장 박동');
 const fv = gui.addFolder('배경·보기');
 fv.add(P, '성운').name('우주 성운');
@@ -432,8 +458,10 @@ function beat(x) {                                 // 두근-두근
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
   t += dt;
-  spin += dt * P.회전;
-  heart.rotation.set(P.흔들기 * Math.sin(t * 0.5), spin, 0);
+  // 기본: 정면을 중심으로 ±좌우각 만큼 아주 천천히 돌아본다 (약 25초 주기) — 글자를 읽을 수 있게
+  if (P.연속회전) spin += dt * P.회전;
+  else spin = THREE.MathUtils.degToRad(P.좌우각) * Math.sin(t * 0.25);
+  heart.rotation.set(P.흔들기 * Math.sin(t * 0.2), spin, 0);
   heart.scale.setScalar(1 + P.박동 * beat(t * 72 / 60));
   layoutWords(t);
   lights.forEach((l, i) => {

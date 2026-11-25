@@ -5,26 +5,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>문장 하트 · 3D Text Heart (three.js)</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #05020a; overflow: hidden; color: #fff;
+  html, body { margin: 0; height: 100%; background: #01020a; overflow: hidden; color: #fff;
                font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; }
   canvas { display: block; }
   #bar { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 8px;
-         padding: 8px; border-radius: 18px; background: rgba(255,255,255,.08);
-         border: 1px solid rgba(255,255,255,.18); backdrop-filter: blur(14px) saturate(1.6);
-         -webkit-backdrop-filter: blur(14px) saturate(1.6); box-shadow: 0 8px 40px rgba(255,60,140,.18); }
+         padding: 8px; border-radius: 18px; background: rgba(255,255,255,.07);
+         border: 1px solid rgba(255,255,255,.16); backdrop-filter: blur(14px) saturate(1.5);
+         -webkit-backdrop-filter: blur(14px) saturate(1.5); box-shadow: 0 8px 40px rgba(80,120,255,.15); }
   #txt { width: min(52vw, 440px); font-size: 17px; padding: 10px 14px; border-radius: 12px; border: 0; outline: 0;
-         background: rgba(0,0,0,.35); color: #fff; }
+         background: rgba(0,0,0,.4); color: #fff; }
   #txt::placeholder { color: #ffffff70; }
-  #bar button { font: 15px inherit; font-family: inherit; padding: 0 16px; border-radius: 12px; border: 0; cursor: pointer;
-                color: #fff; background: linear-gradient(135deg, #ff4f9a, #a855f7); }
+  #bar button { font-size: 15px; font-family: inherit; padding: 0 16px; border-radius: 12px; border: 0; cursor: pointer;
+                color: #fff; background: linear-gradient(135deg, #ff5fa8, #7c5cff); }
   #bar button:hover { filter: brightness(1.15); }
   #styles { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); display: flex; gap: 6px; flex-wrap: wrap;
             justify-content: center; max-width: 92vw; }
-  #styles button { font: 13px inherit; font-family: inherit; padding: 6px 12px; border-radius: 999px; cursor: pointer;
-                   color: #fff; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.2);
+  #styles button { font-size: 13px; font-family: inherit; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+                   color: #fff; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.2);
                    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-  #styles button.on { background: rgba(255,90,170,.35); border-color: #ff8cc6; box-shadow: 0 0 14px #ff5aa880; }
-  #msg { position: fixed; left: 50%; top: 46%; transform: translate(-50%,-50%); font-size: 15px; color: #ffbfdc;
+  #styles button.on { background: rgba(255,120,190,.3); border-color: #ff9fd0; box-shadow: 0 0 14px #ff7ec070; }
+  #msg { position: fixed; left: 50%; top: 46%; transform: translate(-50%,-50%); font-size: 15px; color: #cfd8ff;
          letter-spacing: .05em; }
   .hidden { display: none !important; }
   .lil-gui { --font-family: "Malgun Gothic", sans-serif; --font-size: 12.5px; --width: 260px; }
@@ -61,21 +61,21 @@ const qs = new URLSearchParams(location.search);
 const P = {
   문장: qs.get('text') || 'I love you',
   재질: qs.get('style') || '리퀴드 글래스',
-  색: '#ff4f9a',
+  색: '#ff8cc6',
   글꼴: '주아 (둥근)',
-  줄수: 5,
-  줄간격: 0.30,
-  깊이간격: 0.22,
-  글자크기: 0.26,
-  두께: 0.07,
-  흐름: 0.45,
-  번갈아: true,
-  바로읽기: true,
-  회전: 0.35,
-  기울기: 0.25,
-  박동: 0.05,
-  반짝이: true,
-  배경: true,
+  글자크기: 0.22,
+  두께: 0.05,
+  간격: 1.15,       // 하트를 따라 이웃 문장 사이 거리 (글자 높이의 배수) — 작을수록 촘촘
+  층수: 5,          // 앞뒤로 겹친 하트 수 (하트 벽의 두께)
+  층간격: 0.2,
+  층엇갈림: 0.0,    // 층마다 하트 위 위치를 조금씩 밀어 나선처럼
+  기울임: 0,        // 모든 문장이 함께 기울어지는 각(도)
+  흐름: 0.35,
+  회전: 0.45,
+  흔들기: 0.35,
+  박동: 0.04,
+  성운: true,
+  별빛: true,
   글로우: 0.4,
   자동카메라: false,
 };
@@ -86,20 +86,19 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffe
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.1;
+renderer.toneMappingExposure = 1.05;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
-scene.environmentIntensity = 1.0;
 
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.05, 200);
-camera.position.set(0, 0.4, 9.2);
+camera.position.set(0, 0.3, 9.0);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.autoRotateSpeed = 0.8;
-controls.target.set(0, 0.35, 0);
+controls.target.set(0, 0.25, 0);
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
@@ -112,72 +111,87 @@ composer.addPass(new ShaderPass({
       if (any(isnan(c)) || any(isinf(c))) c = vec4(0.0, 0.0, 0.0, 1.0);
       gl_FragColor = clamp(c, 0.0, 64.0); }`,
 }));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.4, 0.55, 0.72);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.4, 0.5, 0.75);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
-// 색이 있는 조명 — 유리·금속에 비치는 빛
-const lights = [0xff3d8b, 0x8b5cf6, 0x38bdf8].map((c, i) => {
-  const l = new THREE.PointLight(c, 30, 30, 1.6);
+// 유리·금속에 비치는 빛 (흰빛 + 성운 색)
+const lights = [0xffffff, 0x6aa8ff, 0xff7ec0].map(c => {
+  const l = new THREE.PointLight(c, 26, 30, 1.6);
   scene.add(l); return l;
 });
-scene.add(new THREE.AmbientLight(0xffffff, 0.15));
-const key = new THREE.DirectionalLight(0xffffff, 1.4);
+scene.add(new THREE.AmbientLight(0xffffff, 0.12));
+const key = new THREE.DirectionalLight(0xffffff, 1.3);
 key.position.set(3, 5, 6); scene.add(key);
 
-// ───────────────────────── 배경: 움직이는 성운 (유리 너머로 굴절되어 보인다) ─────────────────────────
-const sky = new THREE.Mesh(new THREE.SphereGeometry(60, 48, 24), new THREE.ShaderMaterial({
+// ───────────────────────── 배경: 우주 성운 ─────────────────────────
+// 방향 벡터 위의 3D fbm 노이즈로 가스 구름·암흑 띠·은하수 띠를 만들고, 크기·색이 다른 별을 세 겹 뿌린다.
+const sky = new THREE.Mesh(new THREE.SphereGeometry(80, 64, 32), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false,
-  uniforms: { uT: { value: 0 }, uTint: { value: new THREE.Color(P.색) }, uOn: { value: 1 } },
+  uniforms: { uT: { value: 0 }, uOn: { value: 1 } },
   vertexShader: `varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: /* glsl */`
-    varying vec3 vD; uniform float uT, uOn; uniform vec3 uTint;
-    float blob(vec3 d, vec3 c, float w){ return exp(-pow(1.0 - dot(d, normalize(c)), 1.0) * w); }
+    varying vec3 vD; uniform float uT, uOn;
+    float h31(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+    float noise(vec3 p){
+      vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+      return mix(mix(mix(h31(i), h31(i+vec3(1,0,0)), f.x), mix(h31(i+vec3(0,1,0)), h31(i+vec3(1,1,0)), f.x), f.y),
+                 mix(mix(h31(i+vec3(0,0,1)), h31(i+vec3(1,0,1)), f.x), mix(h31(i+vec3(0,1,1)), h31(i+vec3(1,1,1)), f.x), f.y), f.z);
+    }
+    float fbm(vec3 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 6; i++){ s += a * noise(p); p = p * 2.03 + 1.7; a *= 0.5; } return s; }
+    vec3 stars(vec3 d, float scale, float thr, float tw){
+      vec3 g = d * scale, id = floor(g), f = fract(g) - 0.5;
+      float h = h31(id);
+      if (h < thr) return vec3(0.0);
+      vec3 o = vec3(h31(id+7.1), h31(id+3.3), h31(id+5.7)) - 0.5;
+      float r = length(f - o * 0.6);
+      float b = smoothstep(0.08, 0.0, r) * (0.6 + 0.4 * sin(uT * tw + h * 60.0));
+      vec3 c = mix(vec3(0.7,0.8,1.0), vec3(1.0,0.85,0.65), h31(id+11.0));
+      return c * b * (h - thr) / (1.0 - thr) * 2.5;
+    }
     void main(){
       vec3 d = normalize(vD);
-      vec3 col = mix(vec3(0.01,0.003,0.025), vec3(0.035,0.006,0.06), d.y*0.5+0.5);
-      float t = uT * 0.12;
-      col += uTint * 0.11 * blob(d, vec3(sin(t)*0.8, 0.3+0.2*cos(t*1.3), -1.0), 7.0) * uOn;
-      col += vec3(0.45,0.2,1.0) * 0.10 * blob(d, vec3(-0.9+0.3*cos(t*0.7), -0.4, -0.8), 6.0) * uOn;
-      col += vec3(0.1,0.6,1.0) * 0.08 * blob(d, vec3(0.9, -0.5+0.3*sin(t*0.9), -0.6), 7.0) * uOn;
-      col += vec3(1.0,0.5,0.3) * 0.07 * blob(d, vec3(0.2*cos(t*1.7), 1.0, -0.5), 9.0) * uOn;
-      // 잔별
-      vec3 g = floor(d * 160.0);
-      float h = fract(sin(dot(g, vec3(12.9898,78.233,37.719))) * 43758.5453);
-      col += step(0.9965, h) * (0.5 + 0.5 * sin(uT * 2.0 + h * 50.0)) * 0.9;
+      vec3 q = d * 2.2 + vec3(uT * 0.004, 0.0, uT * 0.003);
+      float n  = fbm(q);
+      float n2 = fbm(q * 1.8 + n * 1.5 + 4.0);
+      float band = exp(-pow(dot(d, normalize(vec3(0.35, 1.0, 0.25))) * 2.6, 2.0));   // 비스듬한 은하수 띠
+      float gas = smoothstep(0.35, 0.85, n2) * (0.35 + 0.9 * band);
+      float dust = smoothstep(0.5, 0.75, fbm(q * 3.0 + 9.0)) * band;                  // 암흑 띠
+      vec3 col = vec3(0.002, 0.003, 0.012);
+      col += vec3(0.02, 0.05, 0.16) * smoothstep(0.35, 0.85, n) * 0.8;                  // 짙은 청색 가스
+      col += vec3(0.03, 0.16, 0.22) * smoothstep(0.55, 0.9, n2 * n * 1.6) * 0.6;        // 청록 산소선
+      col += vec3(0.05, 0.06, 0.24) * gas * 0.4;                                        // 남보랏빛
+      col += vec3(0.30, 0.12, 0.05) * pow(gas, 3.0) * 0.12;                             // 붉은 수소선 가장자리
+      col += vec3(0.55, 0.6, 0.75) * band * 0.025 * (0.6 + n);
+      col *= 1.0 - 0.75 * dust;
+      col *= uOn;
+      col += stars(d, 220.0, 0.93, 1.3) * 0.7 + stars(d, 90.0, 0.965, 2.1) + stars(d, 40.0, 0.985, 0.7) * 1.4;
       gl_FragColor = vec4(col, 1.0);
     }`,
 }));
 scene.add(sky);
 
 // ───────────────────────── 하트 곡선 (호 길이로 매개화) ─────────────────────────
-// x = −16 sin³s,  y = 13 cos s − 5 cos 2s − 2 cos 3s − cos 4s   (반시계 방향으로 돌도록 x 부호를 뒤집음)
+// x = 16 sin³s,  y = 13 cos s − 5 cos 2s − 2 cos 3s − cos 4s
 const HK = 0.135, HY = 2.6;
 const SAMP = 2400;
 const hp = [], cum = [0];
 for (let i = 0; i <= SAMP; i++) {
   const s = 2 * Math.PI * i / SAMP;
-  hp.push(new THREE.Vector2(-16 * (Math.sin(s) ** 3) * HK,
+  hp.push(new THREE.Vector2(16 * (Math.sin(s) ** 3) * HK,
     (13 * Math.cos(s) - 5 * Math.cos(2 * s) - 2 * Math.cos(3 * s) - Math.cos(4 * s) + HY) * HK));
   if (i) cum.push(cum[i - 1] + hp[i].distanceTo(hp[i - 1]));
 }
 const PERIM = cum[SAMP];
-function heartAt(len, outP, outT) {
+function heartAt(len, out) {
   len = ((len % PERIM) + PERIM) % PERIM;
   let lo = 0, hi = SAMP;
   while (hi - lo > 1) { const m = (lo + hi) >> 1; (cum[m] <= len ? lo = m : hi = m); }
-  const f = (len - cum[lo]) / Math.max(cum[hi] - cum[lo], 1e-9);
-  outP.lerpVectors(hp[lo], hp[hi], f);
-  // 접선은 조금 넓게 잡아 꼭짓점(위 오목점·아래 뾰족점)에서 덜 튀게
-  const a = hp[(lo - 6 + SAMP) % SAMP], b = hp[(hi + 6) % SAMP];
-  outT.subVectors(b, a).normalize();
+  return out.lerpVectors(hp[lo], hp[hi], (len - cum[lo]) / Math.max(cum[hi] - cum[lo], 1e-9));
 }
 
 // ───────────────────────── 글꼴 → 입체 글자 ─────────────────────────
-const FONTS = {
-  '주아 (둥근)': 'jua',
-  '검은고딕 (굵은)': 'black-han-sans',
-};
+const FONTS = { '주아 (둥근)': 'jua', '검은고딕 (굵은)': 'black-han-sans' };
 const fontCache = {};
 async function loadFont(name) {
   const id = FONTS[name];
@@ -189,7 +203,6 @@ async function loadFont(name) {
   if (!fonts.length) throw new Error('글꼴을 받지 못했습니다');
   return (fontCache[id] = fonts);
 }
-
 function glyphShapes(cmds) {
   const sp = new THREE.ShapePath();
   for (const c of cmds) {
@@ -205,23 +218,20 @@ function glyphShapes(cmds) {
     const a = Math.abs(THREE.ShapeUtils.area(s.getPoints(4)));
     if (a > bigA) { bigA = a; big = s; }
   }
-  const ccw = !THREE.ShapeUtils.isClockWise(big.getPoints(4));
-  return sp.toShapes(!ccw);
+  return sp.toShapes(THREE.ShapeUtils.isClockWise(big.getPoints(4)));
 }
-
 function buildTextGeometry(text, fonts) {
-  const size = 1;
   let x = 0;
   const shapes = [];
   for (const ch of text) {
     const f = fonts.find(f => f.charToGlyphIndex(ch) > 0) || fonts[fonts.length - 1];
     const g = f.charToGlyph(ch);
-    shapes.push(...glyphShapes(g.getPath(x, 0, size).commands));
-    x += (g.advanceWidth || f.unitsPerEm * 0.3) * size / f.unitsPerEm;
+    shapes.push(...glyphShapes(g.getPath(x, 0, 1).commands));
+    x += (g.advanceWidth || f.unitsPerEm * 0.3) / f.unitsPerEm;
   }
   const geo = new THREE.ExtrudeGeometry(shapes, {
-    depth: P.두께 / P.글자크기, curveSegments: 5,
-    bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.03, bevelSegments: 3,
+    depth: P.두께 / P.글자크기, curveSegments: 4,
+    bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.025, bevelSegments: 2,
   });
   geo.computeBoundingBox();
   const bb = geo.boundingBox;
@@ -232,39 +242,38 @@ function buildTextGeometry(text, fonts) {
 
 // ───────────────────────── 재질 ─────────────────────────
 const tint = new THREE.Color(P.색);
+const W = new THREE.Color(1, 1, 1);
 const STYLES = {
-  '리퀴드 글래스': { bloom: 0.38, make: c => new THREE.MeshPhysicalMaterial({
-    color: 0xffffff, metalness: 0, roughness: 0.02,
-    transmission: 1, thickness: 0.5, ior: 1.45, dispersion: 2,
-    attenuationColor: c.clone().lerp(new THREE.Color(1, 1, 1), 0.4), attenuationDistance: 2.5,
-    iridescence: 0.45, iridescenceIOR: 1.3, iridescenceThicknessRange: [120, 520],
-    clearcoat: 1, clearcoatRoughness: 0.02, specularIntensity: 1, envMapIntensity: 1.4 }) },
-  '네온': { bloom: 1.25, make: c => new THREE.MeshStandardMaterial({
-    color: 0x000000, emissive: c, emissiveIntensity: 2.6, roughness: 0.4 }) },
+  '리퀴드 글래스': { bloom: 0.4, make: c => new THREE.MeshPhysicalMaterial({
+    color: c.clone().lerp(W, 0.55), metalness: 0, roughness: 0.03,
+    transmission: 1, thickness: 0.45, ior: 1.45, dispersion: 2,
+    attenuationColor: c.clone().lerp(W, 0.25), attenuationDistance: 1.6,
+    iridescence: 0.4, iridescenceIOR: 1.3, iridescenceThicknessRange: [120, 520],
+    clearcoat: 1, clearcoatRoughness: 0.02, specularIntensity: 1, envMapIntensity: 1.5 }) },
+  '분홍 빛 (원본)': { bloom: 0.55, make: c => new THREE.MeshStandardMaterial({
+    color: c.clone().multiplyScalar(0.6), emissive: c, emissiveIntensity: 0.4, roughness: 0.5, metalness: 0.1 }) },
+  '네온': { bloom: 1.2, make: c => new THREE.MeshStandardMaterial({
+    color: 0x000000, emissive: c, emissiveIntensity: 2.4, roughness: 0.4 }) },
   '크롬 거울': { bloom: 0.3, make: c => new THREE.MeshPhysicalMaterial({
-    color: c.clone().lerp(new THREE.Color(1, 1, 1), 0.7), metalness: 1, roughness: 0.04,
-    clearcoat: 1, envMapIntensity: 1.6 }) },
+    color: c.clone().lerp(W, 0.75), metalness: 1, roughness: 0.04, clearcoat: 1, envMapIntensity: 1.6 }) },
   '홀로그램': { bloom: 0.5, make: c => new THREE.MeshPhysicalMaterial({
-    color: c.clone().lerp(new THREE.Color(1, 1, 1), 0.55), metalness: 0.9, roughness: 0.12,
-    iridescence: 1, iridescenceIOR: 1.9, iridescenceThicknessRange: [180, 900],
-    clearcoat: 1, envMapIntensity: 1.5 }) },
+    color: c.clone().lerp(W, 0.6), metalness: 0.9, roughness: 0.12,
+    iridescence: 1, iridescenceIOR: 1.9, iridescenceThicknessRange: [180, 900], clearcoat: 1, envMapIntensity: 1.5 }) },
   '로즈골드': { bloom: 0.35, make: c => new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#f2b6a0').lerp(c, 0.25), metalness: 1, roughness: 0.18,
+    color: new THREE.Color('#f2b6a0').lerp(c, 0.2), metalness: 1, roughness: 0.18,
     clearcoat: 0.8, clearcoatRoughness: 0.1, envMapIntensity: 1.3 }) },
   '젤리 캔디': { bloom: 0.45, make: c => new THREE.MeshPhysicalMaterial({
-    color: c.clone().lerp(new THREE.Color(1, 1, 1), 0.3), roughness: 0.22, transmission: 0.75, thickness: 1.4,
-    ior: 1.35, attenuationColor: c, attenuationDistance: 0.45, sheen: 1, sheenColor: c,
+    color: c.clone().lerp(W, 0.3), roughness: 0.22, transmission: 0.75, thickness: 1.2,
+    ior: 1.35, attenuationColor: c, attenuationDistance: 0.5, sheen: 1, sheenColor: c,
     sheenRoughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.05 }) },
-  '원본 (분홍 빛)': { bloom: 0.95, make: c => new THREE.MeshBasicMaterial({
-    color: c.clone().lerp(new THREE.Color(1, 1, 1), 0.35) }) },
 };
 if (!STYLES[P.재질]) P.재질 = '리퀴드 글래스';
 
-// ───────────────────────── 하트 위의 문장 (InstancedMesh) ─────────────────────────
+// ───────────────────────── 하트 위의 문장들 (모두 평행) ─────────────────────────
 const heart = new THREE.Group();
-heart.position.y = 0.3;
+heart.position.y = 0.25;
 scene.add(heart);
-let words = null, wordW = 1, perRow = 1, textScale = 1;
+let words = null, perLayer = 1, step = 1, textScale = 1;
 
 async function rebuild() {
   const msg = document.getElementById('msg');
@@ -275,19 +284,16 @@ async function rebuild() {
   catch (e) { msg.textContent = '글꼴을 받지 못했습니다 — 인터넷 연결을 확인하세요'; return; }
   const text = (P.문장 || '').trim() || '♥';
   const { geo, width } = buildTextGeometry(text, fonts);
-  const H = P.글자크기, gap = H * 0.9;
-  // 문장이 길면 한 줄에 적어도 3번은 들어가도록 글자를 줄인다
-  textScale = Math.min(1, PERIM / 3 / (width * H + gap));
-  wordW = width * H * textScale + gap;
-  perRow = Math.max(1, Math.floor(PERIM / wordW));
-  wordW = PERIM / perRow;                         // 고르게 펼침
+  // 문장이 길어도 한 문장이 하트 폭의 절반을 넘지 않게
+  textScale = Math.min(1, 2.0 / (width * P.글자크기));
+  step = P.글자크기 * textScale * P.간격;
+  perLayer = Math.max(8, Math.round(PERIM / step));
+  step = PERIM / perLayer;
   if (words) { heart.remove(words); words.geometry.dispose(); words.material.dispose(); }
-  words = new THREE.InstancedMesh(geo, STYLES[P.재질].make(tint), perRow * P.줄수);
+  words = new THREE.InstancedMesh(geo, STYLES[P.재질].make(tint), perLayer * P.층수);
   words.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   words.frustumCulled = false;
   heart.add(words);
-  bloom.strength = P.글로우 = STYLES[P.재질].bloom;
-  gui.controllersRecursive().forEach(c => c.updateDisplay());
   msg.classList.add('hidden');
 }
 function setStyle(name) {
@@ -298,26 +304,22 @@ function setStyle(name) {
   gui.controllersRecursive().forEach(c => c.updateDisplay());
 }
 
-const m4 = new THREE.Matrix4(), pp = new THREE.Vector2(), tt = new THREE.Vector2();
-const ex = new THREE.Vector3(), ey = new THREE.Vector3(), ez = new THREE.Vector3(0, 0, 1), pos3 = new THREE.Vector3();
-const sc = new THREE.Vector3();
+const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos3 = new THREE.Vector3();
+const pp = new THREE.Vector2(), zAxis = new THREE.Vector3(0, 0, 1);
 function layoutWords(t) {
   if (!words) return;
-  const R = P.줄수, H = P.글자크기 * textScale;
+  const K = P.층수, H = P.글자크기 * textScale;
+  // 모든 문장이 같은 방향 — 회전은 하나(기울임)뿐
+  q.setFromAxisAngle(zAxis, THREE.MathUtils.degToRad(P.기울임));
   sc.set(H, H, P.글자크기);
   let idx = 0;
-  for (let r = 0; r < R; r++) {
-    const off = r - (R - 1) / 2;
-    const dir = P.번갈아 && (r & 1) ? -1 : 1;
-    const shift = (r & 1) ? wordW / 2 : 0;
-    for (let j = 0; j < perRow; j++) {
-      heartAt(j * wordW + shift + dir * P.흐름 * t, pp, tt);
-      // 글자의 x축 = 접선, y축 = 하트 안쪽(위로 읽히게), z축 = 화면 밖
-      ex.set(tt.x, tt.y, 0);
-      ey.set(-tt.y, tt.x, 0);                     // 안쪽 법선 (반시계 방향이므로 접선을 +90° 돌림)
-      pos3.set(pp.x - ey.x * off * P.줄간격, pp.y - ey.y * off * P.줄간격, -off * P.깊이간격);
-      if (P.바로읽기 && ey.y < -0.15) { ex.negate(); ey.negate(); }   // 위쪽 두 볼록에서 거꾸로 읽히지 않게
-      m4.makeBasis(ex, ey, ez).scale(sc).setPosition(pos3);
+  for (let k = 0; k < K; k++) {
+    const z = (k - (K - 1) / 2) * P.층간격;
+    const shift = k * P.층엇갈림 * step * 3;
+    for (let j = 0; j < perLayer; j++) {
+      heartAt(j * step + shift + P.흐름 * t, pp);
+      pos3.set(pp.x, pp.y, z);
+      m4.compose(pos3, q, sc);
       words.setMatrixAt(idx++, m4);
     }
   }
@@ -325,22 +327,11 @@ function layoutWords(t) {
   words.instanceMatrix.needsUpdate = true;
 }
 
-// ───────────────────────── 하트 속 빛 + 반짝이 + 떠오르는 작은 하트 ─────────────────────────
-const coreShape = new THREE.Shape(hp.filter((_, i) => i % 8 === 0).map(v => new THREE.Vector2(v.x * 0.86, v.y * 0.86 + 0.05)));
-const core = new THREE.Mesh(new THREE.ShapeGeometry(coreShape, 24), new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  uniforms: { uTint: { value: tint }, uI: { value: 0.3 } },
-  vertexShader: `varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-  fragmentShader: `varying vec2 vP; uniform vec3 uTint; uniform float uI;
-    void main(){ float r = length(vP - vec2(0.0, 0.35)); gl_FragColor = vec4(uTint * uI * exp(-r*r*0.9), 1.0); }`,
-}));
-core.position.z = -0.6;
-heart.add(core);
-
-const SPK = 1400;
+// 가까운 별빛 (화면 앞을 천천히 떠다니는 빛 알갱이)
+const SPK = 900;
 const spkPos = new Float32Array(SPK * 3), spkPh = new Float32Array(SPK);
 for (let i = 0; i < SPK; i++) {
-  spkPos.set([(Math.random() - 0.5) * 16, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10 - 1], i * 3);
+  spkPos.set([(Math.random() - 0.5) * 18, (Math.random() - 0.5) * 11, (Math.random() - 0.5) * 12 - 2], i * 3);
   spkPh[i] = Math.random();
 }
 const spkGeo = new THREE.BufferGeometry();
@@ -348,74 +339,55 @@ spkGeo.setAttribute('position', new THREE.BufferAttribute(spkPos, 3));
 spkGeo.setAttribute('aPh', new THREE.BufferAttribute(spkPh, 1));
 const sparkles = new THREE.Points(spkGeo, new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  uniforms: { uT: { value: 0 }, uTint: { value: tint }, uPR: { value: renderer.getPixelRatio() } },
+  uniforms: { uT: { value: 0 }, uPR: { value: renderer.getPixelRatio() } },
   vertexShader: `attribute float aPh; uniform float uT, uPR; varying float vA; varying float vPh;
-    void main(){ vec3 p = position; p.y = mod(p.y + uT*0.25*(0.4+aPh) + 5.0, 10.0) - 5.0;
-      p.x += 0.3*sin(uT*0.5 + aPh*20.0);
+    void main(){ vec3 p = position; p.y = mod(p.y + uT*0.08*(0.4+aPh) + 5.5, 11.0) - 5.5;
+      p.x += 0.25*sin(uT*0.3 + aPh*20.0);
       vec4 mv = modelViewMatrix * vec4(p,1.0); gl_Position = projectionMatrix * mv;
-      vA = pow(0.5+0.5*sin(uT*3.0 + aPh*40.0), 3.0); vPh = aPh;
-      gl_PointSize = (2.0 + 5.0*vA) * uPR * (6.0 / -mv.z); }`,
-  fragmentShader: `uniform vec3 uTint; varying float vA; varying float vPh;
+      vA = pow(0.5+0.5*sin(uT*2.0 + aPh*40.0), 4.0); vPh = aPh;
+      gl_PointSize = (1.5 + 5.0*vA) * uPR * (6.0 / -mv.z); }`,
+  fragmentShader: `varying float vA; varying float vPh;
     void main(){ vec2 p = gl_PointCoord*2.0-1.0;
-      float star = max(exp(-abs(p.x)*12.0)*exp(-abs(p.y)*2.5), exp(-abs(p.y)*12.0)*exp(-abs(p.x)*2.5)) + exp(-dot(p,p)*6.0);
-      vec3 c = mix(vec3(1.0), uTint*1.3 + 0.2, step(0.5, vPh));
-      gl_FragColor = vec4(c * star * vA, 1.0); }`,
+      float star = max(exp(-abs(p.x)*14.0)*exp(-abs(p.y)*2.5), exp(-abs(p.y)*14.0)*exp(-abs(p.x)*2.5)) + exp(-dot(p,p)*7.0);
+      vec3 c = mix(vec3(0.75,0.85,1.0), vec3(1.0,0.9,0.75), step(0.6, vPh));
+      gl_FragColor = vec4(c * star * vA * 0.8, 1.0); }`,
 }));
 scene.add(sparkles);
-
-// 작은 하트 스프라이트
-const hc = document.createElement('canvas'); hc.width = hc.height = 128;
-{ const g = hc.getContext('2d'); g.translate(64, 70); g.scale(3.2, -3.2); g.beginPath();
-  for (let i = 0; i <= 100; i++) { const s = 2 * Math.PI * i / 100;
-    g.lineTo(16 * Math.sin(s) ** 3 * 0.9, (13 * Math.cos(s) - 5 * Math.cos(2 * s) - 2 * Math.cos(3 * s) - Math.cos(4 * s)) * 0.9); }
-  g.fillStyle = '#fff'; g.shadowColor = '#fff'; g.shadowBlur = 6; g.fill(); }
-const heartTex = new THREE.CanvasTexture(hc);
-const floaters = [];
-for (let i = 0; i < 46; i++) {
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: heartTex, color: tint, transparent: true,
-    blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.6 }));
-  s.userData = { x: (Math.random() - 0.5) * 14, z: -2 - Math.random() * 6, y: Math.random() * 12, v: 0.2 + Math.random() * 0.4,
-                 sz: 0.12 + Math.random() * 0.22, ph: Math.random() * 6.28 };
-  scene.add(s); floaters.push(s);
-}
 
 // ───────────────────────── 패널 ─────────────────────────
 const gui = new GUI({ title: '문장 하트' });
 gui.add(P, '재질', Object.keys(STYLES)).name('재질').onChange(setStyle);
-gui.addColor(P, '색').name('색').onChange(v => {
-  tint.set(v); sky.material.uniforms.uTint.value.set(v);
+gui.addColor(P, '색').name('글자 색').onChange(v => {
+  tint.set(v);
   if (words) { words.material.dispose(); words.material = STYLES[P.재질].make(tint); }
-  floaters.forEach(f => f.material.color.copy(tint));
 });
 gui.add(P, '글꼴', Object.keys(FONTS)).name('글꼴').onChange(rebuild);
-const fl = gui.addFolder('배치');
-fl.add(P, '줄수', 1, 9, 1).name('줄 수').onFinishChange(rebuild);
-fl.add(P, '글자크기', 0.12, 0.45, 0.01).name('글자 크기').onFinishChange(rebuild);
-fl.add(P, '두께', 0.02, 0.25, 0.01).name('글자 두께').onFinishChange(rebuild);
-fl.add(P, '줄간격', 0.1, 0.6, 0.01).name('줄 간격(안팎)');
-fl.add(P, '깊이간격', 0, 0.6, 0.01).name('줄 간격(앞뒤)');
+const fl = gui.addFolder('하트 모양');
+fl.add(P, '글자크기', 0.1, 0.45, 0.01).name('글자 크기').onFinishChange(rebuild);
+fl.add(P, '간격', 0.25, 2.5, 0.05).name('문장 사이 간격').onFinishChange(rebuild);
+fl.add(P, '층수', 1, 16, 1).name('층 수 (벽 두께)').onFinishChange(rebuild);
+fl.add(P, '층간격', 0.03, 0.4, 0.01).name('층 간격');
+fl.add(P, '층엇갈림', 0, 1, 0.01).name('층마다 엇갈림');
+fl.add(P, '두께', 0.01, 0.2, 0.01).name('글자 두께').onFinishChange(rebuild);
+fl.add(P, '기울임', -60, 60, 1).name('문장 기울임 (°)');
 const fm = gui.addFolder('움직임');
 fm.add(P, '흐름', -2, 2, 0.01).name('하트 따라 흐름');
-fm.add(P, '번갈아').name('줄마다 반대 방향');
-fm.add(P, '바로읽기').name('글자 늘 바로 서기');
 fm.add(P, '회전', -1.5, 1.5, 0.01).name('3D 회전 속도');
-fm.add(P, '기울기', 0, 0.8, 0.01).name('흔들림 기울기');
+fm.add(P, '흔들기', 0, 0.8, 0.01).name('앞뒤 기울기 흔들림');
 fm.add(P, '박동', 0, 0.15, 0.005).name('심장 박동');
-const fv = gui.addFolder('보기');
-fv.add(P, '반짝이').name('반짝이·작은 하트');
-fv.add(P, '배경').name('배경 성운');
-fv.add(P, '글로우', 0, 2, 0.01).name('글로우').listen().onChange(v => bloom.strength = v);
+const fv = gui.addFolder('배경·보기');
+fv.add(P, '성운').name('우주 성운');
+fv.add(P, '별빛').name('떠다니는 별빛');
+fv.add(P, '글로우', 0, 2, 0.01).name('글로우').onChange(v => bloom.strength = v);
 fv.add(P, '자동카메라').name('카메라 자동 회전');
 fv.add({ f: () => saveShot(3840, 2160) }, 'f').name('4K PNG 저장');
 
-// 재질 빠른 선택 버튼
 const sb = document.getElementById('styles');
 for (const name of Object.keys(STYLES)) {
   const b = document.createElement('button');
   b.textContent = name; b.onclick = () => setStyle(name);
   sb.appendChild(b);
 }
-// 문장 입력
 const txt = document.getElementById('txt');
 const apply = () => { P.문장 = txt.value.slice(0, 40); rebuild(); };
 document.getElementById('go').onclick = apply;
@@ -453,37 +425,25 @@ addEventListener('keydown', e => {
 // ───────────────────────── 루프 ─────────────────────────
 const clock = new THREE.Clock();
 let t = 0, spin = 0;
-function beat(x) {                                 // 두근-두근 (lub-dub)
-  const f = x - Math.floor(x);
-  const a = (f - 0.05) / 0.05, b = (f - 0.25) / 0.05; return Math.exp(-a * a) + 0.6 * Math.exp(-b * b);
+function beat(x) {                                 // 두근-두근
+  const f = x - Math.floor(x), a = (f - 0.05) / 0.05, b = (f - 0.25) / 0.05;
+  return Math.exp(-a * a) + 0.6 * Math.exp(-b * b);
 }
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
   t += dt;
   spin += dt * P.회전;
-  heart.rotation.set(P.기울기 * Math.sin(t * 0.5) * 0.6, spin + P.기울기 * Math.sin(t * 0.33), P.기울기 * 0.15 * Math.sin(t * 0.7));
-  const b = beat(t * 72 / 60);
-  heart.scale.setScalar(1 + P.박동 * b);
-  core.material.uniforms.uI.value = 0.22 + 0.35 * b;
+  heart.rotation.set(P.흔들기 * Math.sin(t * 0.5), spin, 0);
+  heart.scale.setScalar(1 + P.박동 * beat(t * 72 / 60));
   layoutWords(t);
-
   lights.forEach((l, i) => {
     const a = t * 0.4 + i * 2.1;
     l.position.set(Math.cos(a) * 5, Math.sin(a * 1.3) * 3, Math.sin(a) * 5);
   });
   sky.material.uniforms.uT.value = t;
-  sky.material.uniforms.uOn.value = P.배경 ? 1 : 0;
-  sparkles.visible = P.반짝이;
+  sky.material.uniforms.uOn.value = P.성운 ? 1 : 0;
+  sparkles.visible = P.별빛;
   sparkles.material.uniforms.uT.value = t;
-  for (const f of floaters) {
-    const u = f.userData;
-    f.visible = P.반짝이;
-    u.y += u.v * dt; if (u.y > 12) u.y = 0;
-    f.position.set(u.x + 0.4 * Math.sin(t + u.ph), u.y - 6, u.z);
-    const s = u.sz * (1 + 0.15 * Math.sin(t * 3 + u.ph));
-    f.scale.set(s, s, 1);
-    f.material.opacity = 0.55 * Math.sin(Math.PI * u.y / 12);
-  }
   controls.autoRotate = P.자동카메라;
   controls.update();
   composer.render();
